@@ -228,6 +228,30 @@ class IncidentControllerTest {
         mvc.perform(get("/api/incidents?q=")).andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(1));
     }
+    @Test void searchTreatsPercentAsLiteralText() throws Exception {
+        // '100%' must only match a real percent sign, not act as a LIKE wildcard.
+        mvc.perform(post("/api/incidents").contentType("application/json")
+            .content("{\"title\":\"Disk 100% full\",\"description\":\"No space left on /var\",\"severity\":\"HIGH\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/incidents").contentType("application/json")
+            .content("{\"title\":\"Disk 100 GB used\",\"description\":\"Check the quota\",\"severity\":\"LOW\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(get("/api/incidents").param("q", "100%")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].title").value("Disk 100% full"));
+    }
+    @Test void searchTreatsUnderscoreAsLiteralText() throws Exception {
+        // '_' must only match a real underscore, not a single-character wildcard.
+        mvc.perform(post("/api/incidents").contentType("application/json")
+            .content("{\"title\":\"a_b service down\",\"description\":\"Underscore in the name\",\"severity\":\"HIGH\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/incidents").contentType("application/json")
+            .content("{\"title\":\"axb service down\",\"description\":\"No underscore here\",\"severity\":\"LOW\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(get("/api/incidents").param("q", "a_b")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].title").value("a_b service down"));
+    }
     @Test void listFiltersByCreatedWindow() throws Exception {
         long older = create();
         long newer = create();

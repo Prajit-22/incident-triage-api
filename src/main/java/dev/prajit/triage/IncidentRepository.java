@@ -15,7 +15,8 @@ public interface IncidentRepository extends JpaRepository<Incident, Long> {
     long countByDueAtBeforeAndStatusNot(java.time.Instant now, Incident.Status status);
 
     // List query: every filter optional; null means "do not filter on this".
-    // `query` is a case-insensitive substring match over title and description.
+    // `query` is a case-insensitive substring match over title and description,
+    // with no wildcard meaning: '%' and '_' match themselves.
     // createdAfter/createdBefore bound the createdAt timestamp and
     // dueAfter/dueBefore bound the dueAt timestamp, both ends inclusive, so a
     // boundary incident lands in both adjacent windows. Incidents without a
@@ -28,8 +29,10 @@ public interface IncidentRepository extends JpaRepository<Incident, Long> {
     @Query("SELECT i FROM Incident i WHERE "
         + "(:status IS NULL OR i.status = :status) AND "
         + "(:severity IS NULL OR i.severity = :severity) AND "
-        + "(:query IS NULL OR LOWER(i.title) LIKE LOWER(CONCAT(CONCAT('%', :query), '%')) "
-        + "OR LOWER(i.description) LIKE LOWER(CONCAT(CONCAT('%', :query), '%'))) AND "
+        // LOCATE, not LIKE: the search text is plain text, so a '%' or '_' in
+        // it must match that character and never act as a wildcard.
+        + "(:query IS NULL OR LOCATE(LOWER(:query), LOWER(i.title)) > 0 "
+        + "OR LOCATE(LOWER(:query), LOWER(i.description)) > 0) AND "
         + "(:createdAfter IS NULL OR i.createdAt >= :createdAfter) AND "
         + "(:createdBefore IS NULL OR i.createdAt <= :createdBefore) AND "
         + "(:dueAfter IS NULL OR i.dueAt >= :dueAfter) AND "
